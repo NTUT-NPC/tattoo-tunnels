@@ -6,4 +6,4 @@ Add `tattoo_tunnels` to your Flutter dependencies. A normal Flutter build downlo
 
 The API exposes `CampusTunnelFfi.isSupported`, `start`, and `stop`. The caller supplies the approved campus hosts and is responsible for authorizing VPN credential use, routing requests, and managing session lifetime. The library does not install a system VPN. Follow NTUT's VPN usage requirements before enabling it for users.
 
-Native sources and the reproducible build inputs are in `native/` and `tool/build_native.sh`. The **Native release** GitHub Actions workflow builds and publishes pinned Android and iOS artifacts.
+Native sources and build inputs are in `native/` and `tool/build_native.sh`. The **Native release** GitHub Actions workflow publishes the Android `.so`, both iOS `.a` and `.dylib` variants (device and simulator), and their SHA-256 checksums.
