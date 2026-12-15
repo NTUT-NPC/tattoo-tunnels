@@ -1,10 +1,23 @@
 name: tattoo_tunnels
-description: Native campus tunnel bindings and build sources for Tattoo.
-version: 0.1.0
-publish_to: none
+description: App-scoped NTUT campus tunneling for Flutter on Android and iOS.
+version: 0.2.0
+repository: https://github.com/NTUT-NPC/tattoo-tunnels
 
 environment:
   sdk: ^3.13.2
+  flutter: '>=3.47.9'
 
 dependencies:
+  code_assets: ^1.2.1
+  crypto: ^3.0.8
   ffi: ^2.2.0
+  flutter:
+    sdk: flutter
+  hooks: ^2.2.0
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: dev.tattoo.tunnels
+        pluginClass: TattooTunnelsPlugin

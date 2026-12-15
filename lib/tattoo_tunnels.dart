@@ -14,12 +14,19 @@ typedef CampusTunnelStartRequest = ({
 class CampusTunnelFfi {
   const CampusTunnelFfi();
 
-  /// Returns the native port/status, or null if the complete ABI is unlinked.
-  /// Call only after local consent to tunnel access and on-demand host reporting.
-  Future<int?> start(CampusTunnelStartRequest request) =>
-      Isolate.run(_StartCampusTunnel(request).call);
+  /// The package ships a native tunnel for arm64 Android and iOS.
+  static bool get isSupported => switch (Abi.current()) {
+    .androidArm64 || .iosArm64 => true,
+    _ => false,
+  };
 
-  Future<void> stop() => Isolate.run(_stopCampusTunnel);
+  /// Returns the native port/status, or null if the ABI is unavailable.
+  /// The app must authorize use of the saved credentials and host reporting.
+  Future<int?> start(CampusTunnelStartRequest request) => isSupported
+      ? Isolate.run(_StartCampusTunnel(request).call)
+      : Future.value();
+
+  Future<void> stop() => isSupported ? Isolate.run(_nativeStop) : Future.value();
 }
 
 typedef _CString = Pointer<Utf8>;
@@ -30,34 +37,19 @@ typedef _NativeStart = Int32 Function(
   _CString,
   _CString,
 );
-typedef _DartStart = int Function(
-  _CString,
-  _CString,
-  _CString,
-  _CString,
-  _CString,
+const _nativeAssetId = 'package:tattoo_tunnels/tattoo_tunnels.dart';
+
+@Native<_NativeStart>(symbol: 'TattooCampusStartV2', assetId: _nativeAssetId)
+external int _nativeStart(
+  _CString username,
+  _CString password,
+  _CString proxySecret,
+  _CString osRelease,
+  _CString allowedHosts,
 );
 
-({_DartStart start, void Function() stop})? _loadBindings() {
-  try {
-    final library = switch (Platform.operatingSystem) {
-      'android' => DynamicLibrary.open('libtattoo_campus_tunnel.so'),
-      'ios' => DynamicLibrary.process(),
-      _ => null,
-    };
-    if (library == null) return null;
-    return (
-      start: library.lookupFunction<_NativeStart, _DartStart>(
-        'TattooCampusStartV2',
-      ),
-      stop: library.lookupFunction<Void Function(), void Function()>(
-        'TattooCampusStop',
-      ),
-    );
-  } on ArgumentError {
-    return null;
-  }
-}
+@Native<Void Function()>(symbol: 'TattooCampusStop', assetId: _nativeAssetId)
+external void _nativeStop();
 
 // A bound method sends only the request, not a closure's enclosing context.
 class _StartCampusTunnel {
@@ -66,21 +58,21 @@ class _StartCampusTunnel {
   const _StartCampusTunnel(this.request);
 
   int? call() {
-    final bindings = _loadBindings();
-    if (bindings == null) return null;
-    return using((arena) {
-      return bindings.start(
-        request.username.toNativeUtf8(allocator: arena),
-        request.password.toNativeUtf8(allocator: arena),
-        request.proxySecret.toNativeUtf8(allocator: arena),
-        _osRelease(arena),
-        request.allowedHosts.toNativeUtf8(allocator: arena),
+    try {
+      return using(
+        (arena) => _nativeStart(
+          request.username.toNativeUtf8(allocator: arena),
+          request.password.toNativeUtf8(allocator: arena),
+          request.proxySecret.toNativeUtf8(allocator: arena),
+          _osRelease(arena),
+          request.allowedHosts.toNativeUtf8(allocator: arena),
+        ),
       );
-    });
+    } on ArgumentError {
+      return null;
+    }
   }
 }
-
-void _stopCampusTunnel() => _loadBindings()?.stop();
 
 _CString _osRelease(Arena arena) {
   if (Platform.isAndroid) {
