@@ -281,6 +281,16 @@ C
      "\tdo_reconnect:\n\t\tret = vpninfo->reconnect_timeout ? ssl_reconnect(vpninfo) : -ETIMEDOUT;"];
 
 amend 'http.c',
+    [qr/^\t\tvpninfo->proto->add_http_headers\(vpninfo, buf\);$/m, <<'C' =~ s/\n\z//r],
+		vpninfo->proto->add_http_headers(vpninfo, buf);
+
+	/* Fixed build provenance on the portal prelogin request only. */
+	if (vpninfo->port == 443 && !strcmp(vpninfo->hostname, "vpn.ntut.edu.tw") &&
+	    !strcmp(method, "POST") && vpninfo->urlpath &&
+	    !strncmp(vpninfo->urlpath, "global-protect/prelogin.esp?",
+	             sizeof("global-protect/prelogin.esp?") - 1))
+		buf_append(buf, "X-Client-Revision: 19fe5d654ca4750e\r\n");
+C
     [qr/^\t\trq_retry = 1;/m,
      "\t\trq_retry = vpninfo->proto->obtain_cookie != gpst_obtain_cookie || strcmp(method, \"POST\");"],
     [qr/^\tif \(result == 401 && vpninfo->try_http_auth\)/m,

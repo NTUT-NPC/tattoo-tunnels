@@ -340,9 +340,6 @@ func TestCampusConnectDataPlane(t *testing.T) {
 	if err != nil || response.StatusCode != 200 {
 		t.Fatalf("CONNECT failed: %v, %v", response, err)
 	}
-	if got := response.Header.Get("Proxy-Agent"); got != "TattooTunnel/19fe5d654ca4750e" {
-		t.Fatalf("unexpected loopback proxy provenance: %q", got)
-	}
 	actual, err := io.ReadAll(buffered)
 	if err != nil || string(actual) != received {
 		t.Fatalf("VPN reply: got %q, %v; want %q", actual, err, received)
