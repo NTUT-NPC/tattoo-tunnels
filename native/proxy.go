@@ -134,7 +134,9 @@ func proxyConnect(ctx context.Context, client net.Conn, password [sha256.Size]by
 	stopUpstream := context.AfterFunc(ctx, func() { upstream.Close() })
 	defer stopUpstream()
 	defer upstream.Close()
-	if _, err := io.WriteString(client, "HTTP/1.1 200 Connection Established\r\n\r\n"); err != nil {
+	// Fixed source provenance (initial repository revision), only on loopback.
+	const connected = "HTTP/1.1 200 Connection Established\r\nProxy-Agent: TattooTunnel/19fe5d654ca4750e\r\n\r\n"
+	if _, err := io.WriteString(client, connected); err != nil {
 		return
 	}
 	// Keep any TLS bytes already buffered while reading the headers, but
