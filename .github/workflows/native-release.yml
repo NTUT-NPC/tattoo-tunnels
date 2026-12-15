@@ -16,7 +16,7 @@ jobs:
           - platform: android
             runner: ubuntu-latest
           - platform: ios
-            runner: macos-26
+            runner: xcode-27
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 25
     steps:
@@ -39,6 +39,7 @@ jobs:
       - name: Build iOS archives
         if: matrix.platform == 'ios'
         run: |
+          sudo xcode-select -s /Applications/Xcode_27.2.app/Contents/Developer
           command -v pkg-config >/dev/null || brew install pkgconf
           bash tool/build_native.sh --install
           mkdir -p dist
