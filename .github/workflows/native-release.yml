@@ -1,14 +1,75 @@
 name: Native release
 
 on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing stable release tag (vMAJOR.MINOR.PATCH)
+        required: true
+        type: string
 
 permissions:
   contents: read
 
+concurrency:
+  group: native-release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
 jobs:
+  validate:
+    if: >-
+      github.repository == 'NTUT-NPC/tattoo-tunnels' &&
+      github.event.repository.default_branch == 'main' &&
+      ((github.event_name == 'push' && github.ref_type == 'tag' &&
+        github.event.created && !github.event.deleted && !github.event.forced) ||
+       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      commit: ${{ steps.tag.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: refs/heads/main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate release tag
+        id: tag
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+          PUSH_AFTER: ${{ github.event.after }}
+        run: |
+          fail() { printf '::error::%s\n' "$*" >&2; exit 1; }
+
+          number='(0|[1-9][0-9]*)'
+          [[ "$RELEASE_TAG" =~ ^v${number}\.${number}\.${number}$ ]] ||
+            fail 'Expected a stable vMAJOR.MINOR.PATCH release tag.'
+
+          commit=$(git rev-parse --verify --quiet "refs/tags/${RELEASE_TAG}^{commit}") ||
+            fail "Tag $RELEASE_TAG is missing or does not point to a commit."
+          git merge-base --is-ancestor "$commit" HEAD ||
+            fail "Tag $RELEASE_TAG must point to a commit on main."
+
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            pushed_commit=$(git rev-parse --verify --quiet "${PUSH_AFTER}^{commit}") ||
+              fail 'The tag push does not resolve to a commit.'
+            [[ "$pushed_commit" == "$commit" ]] ||
+              fail "Tag $RELEASE_TAG no longer points to the pushed commit."
+          fi
+
+          version=$(git show "$commit:pubspec.yaml" | ruby -ryaml -e 'print YAML.safe_load(STDIN.read).fetch("version")') ||
+            fail "Could not read the pubspec.yaml version at $RELEASE_TAG."
+          [[ "$version" == "${RELEASE_TAG#v}" ]] ||
+            fail "Tag $RELEASE_TAG does not match the pubspec.yaml version at that commit."
+
+          printf 'tag=%s\ncommit=%s\n' "$RELEASE_TAG" "$commit" >> "$GITHUB_OUTPUT"
+
   build:
-    if: github.ref == 'refs/heads/main'
+    needs: validate
     strategy:
       fail-fast: false
       matrix:
@@ -22,6 +83,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          ref: ${{ needs.validate.outputs.commit }}
           persist-credentials: false
       - uses: jdx/mise-action@6612f0ef07ed2a736cd1e00a94a065522dd41195 # v5.2.5
         with:
@@ -54,7 +116,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: build
+    needs: [validate, build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -66,11 +128,32 @@ jobs:
           path: dist
       - name: Publish verified build outputs
         working-directory: dist
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.validate.outputs.tag }}
+          BUILT_COMMIT: ${{ needs.validate.outputs.commit }}
         run: |
+          fail() { printf '::error::%s\n' "$*" >&2; exit 1; }
+
+          existing=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" |
+            jq -r --arg tag "$RELEASE_TAG" '.[] | select(.tag_name == $tag) | .tag_name') ||
+            fail "Could not check for an existing release for $RELEASE_TAG."
+          if [[ -n "$existing" ]]; then
+            printf 'Release %s already exists; leaving it unchanged.\n' "$RELEASE_TAG"
+            exit 0
+          fi
+
           assets=(android-arm64.so iphoneos-arm64.a iphonesimulator-arm64.a iphoneos-arm64.dylib iphonesimulator-arm64.dylib)
           sha256sum "${assets[@]}" > SHA256SUMS
-          gh release create "native-$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "Native libraries for $GITHUB_SHA" --notes 'Android arm64 and iOS arm64 device and simulator builds (static and dynamic).' \
+
+          ref="refs/tags/$RELEASE_TAG"
+          remote_commit=$(git ls-remote --exit-code "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$ref" "$ref^{}" |
+            awk -v ref="$ref" '$2 == ref { tag = $1 } $2 == ref "^{}" { peeled = $1 } END { print (peeled ? peeled : tag) }') ||
+            fail "Could not resolve the remote tag $RELEASE_TAG."
+          [[ "$remote_commit" == "$BUILT_COMMIT" ]] ||
+            fail "Remote tag $RELEASE_TAG no longer points to the built commit."
+
+          gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "$RELEASE_TAG" --notes 'Android arm64 and iOS arm64 device and simulator builds (static and dynamic).' \
             "${assets[@]}" SHA256SUMS

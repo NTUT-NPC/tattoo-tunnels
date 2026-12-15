@@ -1,3 +1,7 @@
+## 0.2.1
+
+- Download verified Android and iOS binaries from the versioned native release. iOS builds no longer link the native library locally.
+
 ## 0.2.0
 
 - Bundle verified native release assets during Flutter builds.

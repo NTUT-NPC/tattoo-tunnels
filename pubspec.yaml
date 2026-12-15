@@ -1,6 +1,6 @@
 name: tattoo_tunnels
 description: App-scoped NTUT campus tunneling for Flutter on Android and iOS.
-version: 0.2.0
+version: 0.2.1
 repository: https://github.com/NTUT-NPC/tattoo-tunnels
 
 environment:
