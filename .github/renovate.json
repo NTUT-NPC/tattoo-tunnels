@@ -1,0 +1,18 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:best-practices", ":maintainLockFilesDisabled"],
+  "timezone": "Asia/Taipei",
+  "schedule": ["* * 2 * *"],
+  "prHourlyLimit": 0,
+  "constraints": {
+    "flutter": "3.47.9"
+  },
+  "packageRules": [
+    {
+      "description": "Keep Flutter in sync with NTUT-NPC/tattoo",
+      "matchManagers": ["mise"],
+      "matchDepNames": ["flutter"],
+      "enabled": false
+    }
+  ]
+}
