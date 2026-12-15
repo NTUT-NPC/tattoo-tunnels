@@ -1,0 +1,72 @@
+name: Native release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: android
+            runner: ubuntu-latest
+          - platform: ios
+            runner: macos-26
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@6612f0ef07ed2a736cd1e00a94a065522dd41195 # v5.2.5
+        with:
+          install_args: go
+      - name: Build Android library
+        if: matrix.platform == 'android'
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
+          if [ ! -f "$ANDROID_NDK_HOME/source.properties" ]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'ndk;28.2.13676358'
+          fi
+          bash tool/build_native.sh --install-android
+          mkdir -p dist
+          cp build/android/app/campusTunnelJniLibs/arm64-v8a/libtattoo_campus_tunnel.so dist/android-arm64.so
+      - name: Build iOS archives
+        if: matrix.platform == 'ios'
+        run: |
+          command -v pkg-config >/dev/null || brew install pkgconf
+          bash tool/build_native.sh --install
+          mkdir -p dist
+          cp build/ios/Flutter/CampusTunnel/iphoneos/libTattooCampusTunnel.a dist/iphoneos-arm64.a
+          cp build/ios/Flutter/CampusTunnel/iphonesimulator/libTattooCampusTunnel.a dist/iphonesimulator-arm64.a
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-${{ matrix.platform }}
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: native-*
+          merge-multiple: true
+          path: dist
+      - name: Publish verified build outputs
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum android-arm64.so iphoneos-arm64.a iphonesimulator-arm64.a > SHA256SUMS
+          gh release create "native-$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Native libraries for $GITHUB_SHA" --notes 'Android arm64 and iOS arm64 device and simulator builds.' \
+            android-arm64.so iphoneos-arm64.a iphonesimulator-arm64.a SHA256SUMS
