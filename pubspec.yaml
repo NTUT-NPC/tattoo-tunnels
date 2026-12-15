@@ -1,0 +1,10 @@
+name: tattoo_tunnels
+description: Native campus tunnel bindings and build sources for Tattoo.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.13.2
+
+dependencies:
+  ffi: ^2.2.0
