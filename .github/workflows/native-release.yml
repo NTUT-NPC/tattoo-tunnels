@@ -98,15 +98,13 @@ jobs:
           bash tool/build_native.sh --install-android
           mkdir -p dist
           cp build/android/app/campusTunnelJniLibs/arm64-v8a/libtattoo_campus_tunnel.so dist/android-arm64.so
-      - name: Build iOS archives and dynamic libraries
+      - name: Build iOS dynamic libraries
         if: matrix.platform == 'ios'
         run: |
           sudo xcode-select -s /Applications/Xcode_27.2.app/Contents/Developer
           command -v pkg-config >/dev/null || brew install pkgconf
           bash tool/build_native.sh --install
           mkdir -p dist
-          cp build/ios/Flutter/CampusTunnel/iphoneos/libTattooCampusTunnel.a dist/iphoneos-arm64.a
-          cp build/ios/Flutter/CampusTunnel/iphonesimulator/libTattooCampusTunnel.a dist/iphonesimulator-arm64.a
           cp build/ios/Flutter/CampusTunnel/iphoneos/libtattoo_campus_tunnel.dylib dist/iphoneos-arm64.dylib
           cp build/ios/Flutter/CampusTunnel/iphonesimulator/libtattoo_campus_tunnel.dylib dist/iphonesimulator-arm64.dylib
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -144,7 +142,7 @@ jobs:
             exit 0
           fi
 
-          assets=(android-arm64.so iphoneos-arm64.a iphonesimulator-arm64.a iphoneos-arm64.dylib iphonesimulator-arm64.dylib)
+          assets=(android-arm64.so iphoneos-arm64.dylib iphonesimulator-arm64.dylib)
           sha256sum "${assets[@]}" > SHA256SUMS
 
           ref="refs/tags/$RELEASE_TAG"
@@ -155,5 +153,5 @@ jobs:
             fail "Remote tag $RELEASE_TAG no longer points to the built commit."
 
           gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "$RELEASE_TAG" --notes 'Android arm64 and iOS arm64 device and simulator builds (static and dynamic).' \
+            --title "$RELEASE_TAG" --notes 'Android arm64 and iOS arm64 device and simulator dynamic libraries.' \
             "${assets[@]}" SHA256SUMS
